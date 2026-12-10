@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -138,25 +139,22 @@ export default function Profile() {
 
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1.5">Current Password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm min-h-[44px]"
+            placeholder="Enter current password"
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1.5">New Password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={6}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="At least 6 characters"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm min-h-[44px]"
           />
         </div>
 
