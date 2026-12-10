@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Camera,
   Loader2,
+  X,
 } from 'lucide-react';
 import api from '../services/api';
 import CameraCaptureModal from '../components/CameraCaptureModal';
@@ -43,6 +44,8 @@ export default function Locker() {
   const [showCamera, setShowCamera] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState('');
+  const [previewDoc, setPreviewDoc] = useState(null); // { doc, url }
+  const [busyDocId, setBusyDocId] = useState(null);
 
   const fetchDocuments = useCallback(async () => {
     try {
@@ -150,25 +153,51 @@ export default function Locker() {
     }
   };
 
+  const closePreview = () => {
+    if (previewDoc?.url) {
+      URL.revokeObjectURL(previewDoc.url);
+    }
+    setPreviewDoc(null);
+  };
+
   const handleOpenFile = async (doc, download = false) => {
+    setError('');
+    setBusyDocId(doc.id);
     try {
       const res = await api.get(`/locker/${doc.id}/file${download ? '?download=1' : ''}`, {
         responseType: 'blob',
       });
-      const blobUrl = URL.createObjectURL(res.data);
+      const blob = new Blob([res.data], { type: doc.mime_type || res.data?.type || 'application/octet-stream' });
+      const blobUrl = URL.createObjectURL(blob);
+
       if (download) {
         const a = document.createElement('a');
         a.href = blobUrl;
-        a.download = doc.original_filename || doc.title;
+        a.download = doc.original_filename || `${doc.title}`;
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
       } else {
-        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        setPreviewDoc({ doc, url: blobUrl });
       }
-    } catch {
-      setError('Could not open document.');
+    } catch (err) {
+      let msg = 'Could not open document.';
+      if (err.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) msg = parsed.message;
+        } catch {
+          // ignore parse error
+        }
+      } else if (err.response?.data?.message) {
+        msg = err.response.data.message;
+      }
+      setError(msg);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setBusyDocId(null);
     }
   };
 
@@ -332,15 +361,17 @@ export default function Locker() {
               <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={busyDocId === doc.id}
                   onClick={() => handleOpenFile(doc, false)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5 min-h-[40px]"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5 min-h-[40px]"
                 >
-                  <Eye className="w-3.5 h-3.5" /> View
+                  <Eye className="w-3.5 h-3.5" /> {busyDocId === doc.id ? 'Opening...' : 'View'}
                 </button>
                 <button
                   type="button"
+                  disabled={busyDocId === doc.id}
                   onClick={() => handleOpenFile(doc, true)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5 min-h-[40px]"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5 min-h-[40px]"
                 >
                   <Download className="w-3.5 h-3.5" /> Download
                 </button>
@@ -362,6 +393,56 @@ export default function Locker() {
           onCapture={handleCameraCapture}
           onClose={() => setShowCamera(false)}
         />
+      )}
+
+      {/* In-App Document Preview Modal */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#0F172A] truncate">
+                  {previewDoc.doc.title}
+                </h3>
+                <p className="text-xs text-slate-500 truncate">
+                  {previewDoc.doc.original_filename}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleOpenFile(previewDoc.doc, true)}
+                  className="px-3 py-1.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 inline-flex items-center gap-1.5 min-h-[36px]"
+                >
+                  <Download className="w-3.5 h-3.5" /> Download
+                </button>
+                <button
+                  type="button"
+                  onClick={closePreview}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                  aria-label="Close preview"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto bg-slate-100 p-4 flex items-center justify-center">
+              {previewDoc.doc.mime_type === 'application/pdf' ? (
+                <iframe
+                  src={previewDoc.url}
+                  title={previewDoc.doc.title}
+                  className="w-full h-[70vh] rounded-xl bg-white border border-slate-200"
+                />
+              ) : (
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.doc.title}
+                  className="max-w-full max-h-[70vh] object-contain rounded-xl shadow-sm"
+                />
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
