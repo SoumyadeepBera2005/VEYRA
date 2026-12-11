@@ -3,6 +3,8 @@
   "appName": "VEYRA",
   "webDir": "dist",
   "server": {
+    "url": "https://veyra-frontend-five.vercel.app",
+    "cleartext": false,
     "androidScheme": "https"
   },
   "plugins": {

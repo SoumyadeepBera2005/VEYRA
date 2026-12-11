@@ -17,7 +17,8 @@ app.use(
 );
 
 const allowedOrigins = [
-  process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  (process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/+$/, ''),
+  'https://veyra-frontend-five.vercel.app',
   'https://localhost',
   'http://localhost',
   'capacitor://localhost',
