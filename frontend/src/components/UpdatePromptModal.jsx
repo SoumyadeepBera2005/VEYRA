@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, Sparkles, X } from 'lucide-react';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 export default function UpdatePromptModal() {
   const [updateInfo, setUpdateInfo] = useState(null);
