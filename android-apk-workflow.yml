@@ -36,7 +36,7 @@ jobs:
       - name: Build web assets for Android
         working-directory: frontend
         env:
-          VITE_API_URL: ${{ github.event.inputs.api_url || vars.VITE_API_URL || 'https://veyra-backend.onrender.com/api' }}
+          VITE_API_URL: ${{ github.event.inputs.api_url || vars.VITE_API_URL || 'https://veyra-backend-97j2.onrender.com/api' }}
         run: npm run build
 
       - name: Sync Capacitor Android
