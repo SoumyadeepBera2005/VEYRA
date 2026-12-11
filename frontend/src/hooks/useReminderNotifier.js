@@ -4,13 +4,13 @@ import { unlockAudio, startAlarmLoop, stopAlarmLoop } from '../utils/alarmSound'
 import { syncNativeAlarms, registerNativeAlarmListeners } from '../utils/nativeAlarmScheduler';
 
 const GRACE_MS = 60 * 60 * 1000;
+const CACHE_KEY = 'veyra_today_schedule';
 
 export async function showSafeNotification(title, options = {}) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
     return;
   }
 
-  // Android Chrome requires ServiceWorkerRegistration.showNotification()
   if ('serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -25,7 +25,7 @@ export async function showSafeNotification(title, options = {}) {
         return;
       }
     } catch {
-      // fall through to window.Notification
+      // fall through
     }
   }
 
@@ -39,6 +39,7 @@ export async function showSafeNotification(title, options = {}) {
 export function useReminderNotifier(enabled) {
   const notifiedRef = useRef(new Set());
   const scheduleRef = useRef([]);
+  const timersRef = useRef([]);
   const [dueBanner, setDueBanner] = useState(null);
   const [snoozedUntil, setSnoozedUntil] = useState({});
   const [dismissedKeys, setDismissedKeys] = useState({});
@@ -101,24 +102,77 @@ export function useReminderNotifier(enabled) {
     }
   }, [enabled, snoozedUntil, dismissedKeys]);
 
+  const scheduleExactTimers = useCallback(
+    (items) => {
+      timersRef.current.forEach((id) => clearTimeout(id));
+      timersRef.current = [];
+      if (!enabled) return;
+
+      const now = Date.now();
+      for (const item of items) {
+        if (item.status === 'TAKEN' || item.status === 'SKIPPED') continue;
+        const scheduledMs = new Date(item.scheduled_at).getTime();
+        if (Number.isNaN(scheduledMs)) continue;
+        const delay = scheduledMs - now;
+        if (delay > 0 && delay < 24 * 60 * 60 * 1000) {
+          const tId = setTimeout(() => {
+            evaluateDue();
+          }, delay + 100);
+          timersRef.current.push(tId);
+        }
+      }
+    },
+    [enabled, evaluateDue]
+  );
+
+  const applySchedule = useCallback(
+    (items) => {
+      scheduleRef.current = items;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(items));
+      } catch {
+        // ignore quota errors
+      }
+      syncNativeAlarms(items);
+      scheduleExactTimers(items);
+      evaluateDue();
+    },
+    [evaluateDue, scheduleExactTimers]
+  );
+
   const fetchSchedule = useCallback(async () => {
     if (!enabled) return;
     try {
       const res = await api.get('/dashboard');
       const items = res.data?.today_schedule || [];
-      scheduleRef.current = items;
-      syncNativeAlarms(items);
-      evaluateDue();
+      applySchedule(items);
     } catch {
       // ignore transient polling errors
     }
-  }, [enabled, evaluateDue]);
+  }, [enabled, applySchedule]);
 
   useEffect(() => {
     if (!enabled) {
+      timersRef.current.forEach((id) => clearTimeout(id));
+      timersRef.current = [];
       stopAlarmLoop();
       setDueBanner(null);
       return undefined;
+    }
+
+    // Load cached schedule immediately so alarms work even before network responds
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          scheduleRef.current = parsed;
+          scheduleExactTimers(parsed);
+          evaluateDue();
+        }
+      }
+    } catch {
+      // ignore
     }
 
     fetchSchedule();
@@ -127,9 +181,7 @@ export function useReminderNotifier(enabled) {
     const onRefresh = () => fetchSchedule();
     const onDashboardData = (e) => {
       if (Array.isArray(e.detail)) {
-        scheduleRef.current = e.detail;
-        syncNativeAlarms(e.detail);
-        evaluateDue();
+        applySchedule(e.detail);
       }
     };
     const onVisible = () => {
@@ -150,21 +202,26 @@ export function useReminderNotifier(enabled) {
     return () => {
       clearInterval(fetchId);
       clearInterval(tickId);
+      timersRef.current.forEach((id) => clearTimeout(id));
+      timersRef.current = [];
       window.removeEventListener('meditrack:refresh', onRefresh);
       window.removeEventListener('meditrack:schedule-data', onDashboardData);
       document.removeEventListener('visibilitychange', onVisible);
       cleanupNativeListeners();
       stopAlarmLoop();
     };
-  }, [enabled, fetchSchedule, evaluateDue]);
+  }, [enabled, fetchSchedule, evaluateDue, applySchedule, scheduleExactTimers]);
 
   const snoozeDose = (occurrenceKey, minutes = 10) => {
     stopAlarmLoop();
+    const until = Date.now() + minutes * 60 * 1000;
     setSnoozedUntil((prev) => ({
       ...prev,
-      [occurrenceKey]: Date.now() + minutes * 60 * 1000,
+      [occurrenceKey]: until,
     }));
     setDueBanner(null);
+    const tId = setTimeout(() => evaluateDue(), minutes * 60 * 1000 + 150);
+    timersRef.current.push(tId);
   };
 
   const dismissAlarm = (occurrenceKey) => {

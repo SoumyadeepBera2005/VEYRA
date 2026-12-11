@@ -188,53 +188,60 @@ export default function AppLayout() {
           </div>
         </header>
 
-        {/* Due Reminder Alert Banner */}
+        {/* Full-Screen / Prominent Alarm Ringing Modal */}
         {dueBanner && (
-          <div className="mx-4 mt-4 lg:mx-8 bg-blue-50 border-2 border-[#2563EB] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0 animate-pulse">
-                <Bell className="w-5 h-5" />
+          <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl border-2 border-[#2563EB] shadow-2xl max-w-sm w-full p-6 text-center space-y-5">
+              <div className="w-16 h-16 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center mx-auto animate-bounce shadow-lg">
+                <Bell className="w-8 h-8" />
               </div>
+
               <div>
-                <p className="text-sm font-bold text-[#0F172A]">
-                  Alarm: {dueBanner.medicine_name} ({dueBanner.dosage})
+                <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                  Medicine Alarm
                 </p>
-                <p className="text-xs text-slate-600">
-                  Scheduled for {formatTimeStr(dueBanner.reminder_time, settings?.time_format)}
+                <h2 className="text-xl font-bold text-[#0F172A] mt-1">
+                  {dueBanner.medicine_name}
+                </h2>
+                <p className="text-sm font-medium text-slate-600 mt-1">
+                  {dueBanner.dosage}
                   {dueBanner.instructions ? ` • ${dueBanner.instructions}` : ''}
                 </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Scheduled for {formatTimeStr(dueBanner.reminder_time, settings?.time_format)}
+                </p>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleBannerAction('TAKEN')}
-                className="px-3 py-2 rounded-xl bg-[#16A34A] text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-green-700 min-h-[40px]"
-              >
-                <Check className="w-4 h-4" /> Take
-              </button>
-              <button
-                type="button"
-                onClick={() => snoozeDose(dueBanner.occurrence_key, 10)}
-                className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-50 min-h-[40px]"
-              >
-                <Clock className="w-4 h-4" /> Snooze 10m
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBannerAction('SKIPPED')}
-                className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:bg-amber-100 min-h-[40px]"
-              >
-                Skip
-              </button>
-              <button
-                type="button"
-                onClick={() => dismissAlarm(dueBanner.occurrence_key)}
-                className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold flex items-center gap-1 hover:bg-slate-100 min-h-[40px]"
-                title="Stop alarm sound"
-              >
-                <VolumeX className="w-4 h-4" /> Stop
-              </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleBannerAction('TAKEN')}
+                  className="col-span-2 py-3 px-4 rounded-xl bg-[#16A34A] text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-green-700 min-h-[48px]"
+                >
+                  <Check className="w-5 h-5" /> Mark as Taken
+                </button>
+                <button
+                  type="button"
+                  onClick={() => snoozeDose(dueBanner.occurrence_key, 10)}
+                  className="py-2.5 px-3 rounded-xl bg-blue-50 border border-blue-200 text-[#2563EB] text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-blue-100 min-h-[44px]"
+                >
+                  <Clock className="w-4 h-4" /> Snooze 10m
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBannerAction('SKIPPED')}
+                  className="py-2.5 px-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:bg-amber-100 min-h-[44px]"
+                >
+                  Skip Dose
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dismissAlarm(dueBanner.occurrence_key)}
+                  className="col-span-2 py-2.5 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-slate-200 min-h-[44px]"
+                >
+                  <VolumeX className="w-4 h-4" /> Stop Ringtone
+                </button>
+              </div>
             </div>
           </div>
         )}

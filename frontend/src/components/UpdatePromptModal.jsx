@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, Sparkles, X } from 'lucide-react';
 
-const APP_VERSION = '1.3.0';
+const SEEN_VERSION_KEY = 'veyra_seen_version';
+const APP_VERSION = '1.4.0';
 
 export default function UpdatePromptModal() {
   const [updateInfo, setUpdateInfo] = useState(null);
@@ -16,7 +17,15 @@ export default function UpdatePromptModal() {
         const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        if (active && data?.version && data.version !== APP_VERSION) {
+        if (!active || !data?.version) return;
+
+        const seenVersion = localStorage.getItem(SEEN_VERSION_KEY);
+        if (!seenVersion) {
+          localStorage.setItem(SEEN_VERSION_KEY, APP_VERSION);
+          return;
+        }
+
+        if (data.version !== seenVersion || data.version !== APP_VERSION) {
           setUpdateInfo(data);
         }
       } catch {
@@ -25,7 +34,7 @@ export default function UpdatePromptModal() {
     }
 
     checkForUpdate();
-    const intervalId = setInterval(checkForUpdate, 5 * 60 * 1000);
+    const intervalId = setInterval(checkForUpdate, 60 * 1000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         checkForUpdate();
@@ -44,8 +53,14 @@ export default function UpdatePromptModal() {
     return null;
   }
 
+  const handleDismiss = () => {
+    localStorage.setItem(SEEN_VERSION_KEY, updateInfo.version);
+    setDismissedVersion(updateInfo.version);
+  };
+
   const handleUpdateNow = async () => {
     setUpdating(true);
+    localStorage.setItem(SEEN_VERSION_KEY, updateInfo.version);
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
@@ -76,7 +91,7 @@ export default function UpdatePromptModal() {
           </div>
           <button
             type="button"
-            onClick={() => setDismissedVersion(updateInfo.version)}
+            onClick={handleDismiss}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
             aria-label="Close update popup"
           >
@@ -91,7 +106,7 @@ export default function UpdatePromptModal() {
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
-            onClick={() => setDismissedVersion(updateInfo.version)}
+            onClick={handleDismiss}
             className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 min-h-[44px]"
           >
             Later
