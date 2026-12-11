@@ -49,6 +49,14 @@ async function initSchema() {
     for (const statement of statements) {
       await connection.query(statement);
     }
+    const [cols] = await connection.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'locker_documents' AND COLUMN_NAME = 'file_data'`,
+      [dbName]
+    );
+    if (cols.length === 0) {
+      await connection.query('ALTER TABLE locker_documents ADD COLUMN file_data LONGBLOB NULL AFTER file_size');
+    }
   } finally {
     connection.release();
   }

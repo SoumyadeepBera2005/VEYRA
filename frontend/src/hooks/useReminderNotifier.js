@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import api from '../services/api';
 import { unlockAudio, startAlarmLoop, stopAlarmLoop } from '../utils/alarmSound';
+import { syncNativeAlarms } from '../utils/nativeAlarmScheduler';
 
 const GRACE_MS = 60 * 60 * 1000;
 
@@ -104,7 +105,9 @@ export function useReminderNotifier(enabled) {
     if (!enabled) return;
     try {
       const res = await api.get('/dashboard');
-      scheduleRef.current = res.data?.today_schedule || [];
+      const items = res.data?.today_schedule || [];
+      scheduleRef.current = items;
+      syncNativeAlarms(items);
       evaluateDue();
     } catch {
       // ignore transient polling errors

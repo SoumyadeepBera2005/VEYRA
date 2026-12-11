@@ -1,0 +1,13 @@
+{
+  "appId": "com.veyra.app",
+  "appName": "VEYRA",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#2563EB"
+    }
+  }
+}

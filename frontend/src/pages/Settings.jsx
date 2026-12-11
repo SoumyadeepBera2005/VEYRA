@@ -4,6 +4,11 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { playAlarmChime, unlockAudio } from '../utils/alarmSound';
 import { showSafeNotification } from '../hooks/useReminderNotifier';
+import {
+  isNativeApp,
+  requestNativeNotificationPermission,
+  triggerNativeTestNotification,
+} from '../utils/nativeAlarmScheduler';
 
 const COMMON_TIMEZONES = [
   'Asia/Kolkata',
@@ -38,6 +43,11 @@ export default function Settings() {
   }, [settings]);
 
   const requestNotificationPermission = async () => {
+    if (isNativeApp()) {
+      const granted = await requestNativeNotificationPermission();
+      setPermState(granted ? 'granted' : 'denied');
+      return;
+    }
     if (typeof Notification === 'undefined') return;
     const result = await Notification.requestPermission();
     setPermState(result);
@@ -128,9 +138,13 @@ export default function Settings() {
               onClick={() => {
                 unlockAudio();
                 playAlarmChime();
-                showSafeNotification('VEYRA Test Alarm', {
-                  body: 'Your medicine reminder alarm and notifications are working!',
-                });
+                if (isNativeApp()) {
+                  triggerNativeTestNotification();
+                } else {
+                  showSafeNotification('VEYRA Test Alarm', {
+                    body: 'Your medicine reminder alarm and notifications are working!',
+                  });
+                }
               }}
               className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 shrink-0 min-h-[40px] inline-flex items-center gap-1.5"
             >

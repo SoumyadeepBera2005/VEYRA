@@ -5,7 +5,6 @@ const multer = require('multer');
 const { pool } = require('../config/db');
 
 const LOCKER_DIR = path.resolve(__dirname, '../uploads/locker');
-fs.mkdirSync(LOCKER_DIR, { recursive: true });
 
 const ALLOWED_MIMES = new Map([
   ['application/pdf', '.pdf'],
@@ -16,19 +15,8 @@ const ALLOWED_MIMES = new Map([
 
 const ALLOWED_CATEGORIES = ['prescription', 'lab_report', 'discharge_summary', 'insurance', 'other'];
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, LOCKER_DIR);
-  },
-  filename: (_req, file, cb) => {
-    const ext = ALLOWED_MIMES.get(file.mimetype) || '';
-    const safeName = `${crypto.randomUUID()}${ext}`;
-    cb(null, safeName);
-  },
-});
-
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIMES.has(file.mimetype)) {
@@ -67,24 +55,26 @@ async function uploadDocument(req, res, next) {
     const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 1000) : null;
 
     if (!title || title.length > 150) {
-      fs.unlink(req.file.path, () => {});
       return res.status(400).json({ message: 'Document title is required (max 150 characters).' });
     }
 
+    const ext = ALLOWED_MIMES.get(req.file.mimetype) || '';
+    const storedFilename = `${crypto.randomUUID()}${ext}`;
     const safeOriginalName = path.basename(req.file.originalname).slice(0, 255);
 
     const [result] = await pool.query(
       `INSERT INTO locker_documents
-         (user_id, title, category, original_filename, stored_filename, mime_type, file_size, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (user_id, title, category, original_filename, stored_filename, mime_type, file_size, file_data, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         title,
         category,
         safeOriginalName,
-        req.file.filename,
+        storedFilename,
         req.file.mimetype,
         req.file.size,
+        req.file.buffer,
         notes,
       ]
     );
@@ -97,7 +87,6 @@ async function uploadDocument(req, res, next) {
 
     return res.status(201).json({ document: rows[0] });
   } catch (err) {
-    if (req.file?.path) fs.unlink(req.file.path, () => {});
     return next(err);
   }
 }
@@ -105,7 +94,7 @@ async function uploadDocument(req, res, next) {
 async function downloadDocument(req, res, next) {
   try {
     const [rows] = await pool.query(
-      `SELECT id, original_filename, stored_filename, mime_type
+      `SELECT id, original_filename, stored_filename, mime_type, file_data
        FROM locker_documents
        WHERE id = ? AND user_id = ?`,
       [req.params.id, req.user.id]
@@ -116,13 +105,6 @@ async function downloadDocument(req, res, next) {
     }
 
     const doc = rows[0];
-    const safeStored = path.basename(doc.stored_filename);
-    const fullPath = path.join(LOCKER_DIR, safeStored);
-
-    if (!fs.existsSync(fullPath)) {
-      return res.status(404).json({ message: 'Document file is missing from storage.' });
-    }
-
     res.setHeader('Content-Type', doc.mime_type);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const disposition = req.query.download === '1' ? 'attachment' : 'inline';
@@ -131,7 +113,19 @@ async function downloadDocument(req, res, next) {
       `${disposition}; filename="${encodeURIComponent(doc.original_filename)}"`
     );
 
-    return res.sendFile(fullPath);
+    if (doc.file_data) {
+      return res.send(doc.file_data);
+    }
+
+    const safeStored = path.basename(doc.stored_filename);
+    const fullPath = path.join(LOCKER_DIR, safeStored);
+    if (fs.existsSync(fullPath)) {
+      return res.sendFile(fullPath);
+    }
+
+    return res.status(404).json({
+      message: 'This older file was cleared on server restart. Please delete and re-upload it once.',
+    });
   } catch (err) {
     return next(err);
   }
@@ -156,7 +150,9 @@ async function deleteDocument(req, res, next) {
       req.user.id,
     ]);
 
-    fs.unlink(fullPath, () => {});
+    if (fs.existsSync(fullPath)) {
+      fs.unlink(fullPath, () => {});
+    }
 
     return res.json({ message: 'Document deleted from locker.' });
   } catch (err) {
