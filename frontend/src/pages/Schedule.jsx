@@ -53,6 +53,10 @@ export default function Schedule() {
   };
 
   const handleAction = async (item, status) => {
+    // Optimistic UI update for instant feedback
+    setSchedule((prev) =>
+      prev.map((s) => (s.occurrence_key === item.occurrence_key ? { ...s, status } : s))
+    );
     setActionLoading(item.occurrence_key);
     try {
       await api.post('/logs', {
@@ -60,6 +64,7 @@ export default function Schedule() {
         scheduled_at: item.scheduled_at,
         status,
       });
+      window.dispatchEvent(new CustomEvent('meditrack:refresh'));
       await fetchSchedule();
     } finally {
       setActionLoading(null);

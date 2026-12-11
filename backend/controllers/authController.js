@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 const { validateRegister, validateLogin, isValidEmail } = require('../validators/authValidator');
+const { getUserSettings } = require('../services/scheduleService');
 
 function signToken(user) {
   if (!process.env.JWT_SECRET) {
@@ -44,8 +45,14 @@ async function register(req, res, next) {
 
     const user = { id: userId, name: data.name, email: data.email };
     const token = signToken(user);
+    const settings = {
+      notification_enabled: true,
+      theme: 'light',
+      time_format: '12h',
+      timezone,
+    };
 
-    return res.status(201).json({ token, user });
+    return res.status(201).json({ token, user, settings });
   } catch (err) {
     return next(err);
   }
@@ -74,8 +81,18 @@ async function login(req, res, next) {
 
     const user = { id: userRow.id, name: userRow.name, email: userRow.email };
     const token = signToken(user);
+    const settingsRow = await getUserSettings(userRow.id);
 
-    return res.json({ token, user });
+    return res.json({
+      token,
+      user,
+      settings: {
+        notification_enabled: Boolean(settingsRow.notification_enabled),
+        theme: settingsRow.theme || 'light',
+        time_format: settingsRow.time_format || '12h',
+        timezone: settingsRow.timezone || 'Asia/Kolkata',
+      },
+    });
   } catch (err) {
     return next(err);
   }
@@ -90,7 +107,16 @@ async function me(req, res, next) {
     if (rows.length === 0) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    return res.json({ user: rows[0] });
+    const settingsRow = await getUserSettings(req.user.id);
+    return res.json({
+      user: rows[0],
+      settings: {
+        notification_enabled: Boolean(settingsRow.notification_enabled),
+        theme: settingsRow.theme || 'light',
+        time_format: settingsRow.time_format || '12h',
+        timezone: settingsRow.timezone || 'Asia/Kolkata',
+      },
+    });
   } catch (err) {
     return next(err);
   }

@@ -122,9 +122,16 @@ export function useReminderNotifier(enabled) {
     }
 
     fetchSchedule();
-    const fetchId = setInterval(fetchSchedule, 20000);
-    const tickId = setInterval(evaluateDue, 2000);
+    const fetchId = setInterval(fetchSchedule, 10000);
+    const tickId = setInterval(evaluateDue, 1000);
     const onRefresh = () => fetchSchedule();
+    const onDashboardData = (e) => {
+      if (Array.isArray(e.detail)) {
+        scheduleRef.current = e.detail;
+        syncNativeAlarms(e.detail);
+        evaluateDue();
+      }
+    };
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         fetchSchedule();
@@ -132,6 +139,7 @@ export function useReminderNotifier(enabled) {
     };
 
     window.addEventListener('meditrack:refresh', onRefresh);
+    window.addEventListener('meditrack:schedule-data', onDashboardData);
     document.addEventListener('visibilitychange', onVisible);
     const cleanupNativeListeners = registerNativeAlarmListeners(() => {
       unlockAudio();
@@ -143,6 +151,7 @@ export function useReminderNotifier(enabled) {
       clearInterval(fetchId);
       clearInterval(tickId);
       window.removeEventListener('meditrack:refresh', onRefresh);
+      window.removeEventListener('meditrack:schedule-data', onDashboardData);
       document.removeEventListener('visibilitychange', onVisible);
       cleanupNativeListeners();
       stopAlarmLoop();

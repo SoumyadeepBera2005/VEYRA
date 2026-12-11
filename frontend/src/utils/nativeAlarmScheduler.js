@@ -74,19 +74,23 @@ export async function syncNativeAlarms(scheduleItems = []) {
         item,
         atMs: new Date(item.scheduled_at).getTime(),
       }))
-      .filter(({ atMs }) => !Number.isNaN(atMs) && atMs > now + 2000);
+      .filter(({ atMs }) => !Number.isNaN(atMs) && atMs >= now - 60000)
+      .map(({ item, atMs }) => ({
+        item,
+        triggerAt: atMs <= now + 500 ? now + 500 : atMs,
+      }));
 
     if (upcoming.length === 0) return;
 
     await LocalNotifications.schedule({
-      notifications: upcoming.map(({ item, atMs }) => ({
+      notifications: upcoming.map(({ item, triggerAt }) => ({
         id: hashOccurrenceId(item.occurrence_key),
         title: `Medicine Alarm: ${item.medicine_name}`,
         body: `${item.dosage}${item.instructions ? ` (${item.instructions})` : ''} — Scheduled for ${item.reminder_time}`,
         channelId: CHANNEL_ID,
         sound: ALARM_SOUND,
         schedule: {
-          at: new Date(atMs),
+          at: new Date(triggerAt),
           allowWhileIdle: true,
         },
         extra: {

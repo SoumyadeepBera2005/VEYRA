@@ -18,15 +18,16 @@ export function AuthProvider({ children }) {
     if (!token) {
       setUser(null);
       setLoading(false);
+      // Warm up backend while user is on login/register screen
+      api.get('/health').catch(() => {});
       return;
     }
     try {
-      const [meRes, settingsRes] = await Promise.all([
-        api.get('/auth/me'),
-        api.get('/settings'),
-      ]);
+      const meRes = await api.get('/auth/me');
       setUser(meRes.data.user);
-      setSettings(settingsRes.data.settings);
+      if (meRes.data.settings) {
+        setSettings(meRes.data.settings);
+      }
     } catch {
       localStorage.removeItem('meditrack_token');
       setUser(null);
@@ -43,11 +44,8 @@ export function AuthProvider({ children }) {
     const res = await api.post('/auth/login', { email, password });
     localStorage.setItem('meditrack_token', res.data.token);
     setUser(res.data.user);
-    try {
-      const settingsRes = await api.get('/settings');
-      setSettings(settingsRes.data.settings);
-    } catch {
-      // ignore
+    if (res.data.settings) {
+      setSettings(res.data.settings);
     }
     return res.data.user;
   };
@@ -57,11 +55,8 @@ export function AuthProvider({ children }) {
     const res = await api.post('/auth/register', { name, email, password, timezone });
     localStorage.setItem('meditrack_token', res.data.token);
     setUser(res.data.user);
-    try {
-      const settingsRes = await api.get('/settings');
-      setSettings(settingsRes.data.settings);
-    } catch {
-      // ignore
+    if (res.data.settings) {
+      setSettings(res.data.settings);
     }
     return res.data.user;
   };

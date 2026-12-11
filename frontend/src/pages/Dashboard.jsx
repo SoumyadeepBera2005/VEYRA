@@ -36,6 +36,9 @@ export default function Dashboard() {
     try {
       const res = await api.get('/dashboard');
       setData(res.data);
+      window.dispatchEvent(
+        new CustomEvent('meditrack:schedule-data', { detail: res.data?.today_schedule || [] })
+      );
     } catch {
       // handled gracefully
     } finally {
@@ -51,6 +54,30 @@ export default function Dashboard() {
   }, [fetchDashboard]);
 
   const handleDoseAction = async (item, status) => {
+    // Optimistic UI update so button click feels instant
+    setData((prev) => {
+      if (!prev) return prev;
+      const updatedSchedule = prev.today_schedule.map((s) =>
+        s.occurrence_key === item.occurrence_key ? { ...s, status } : s
+      );
+      const nextUpcoming =
+        updatedSchedule.find((i) => i.status === 'DUE') ||
+        updatedSchedule.find((i) => i.status === 'UPCOMING') ||
+        null;
+      const takenToday = updatedSchedule.filter((i) => i.status === 'TAKEN').length;
+      const missedToday = updatedSchedule.filter((i) => i.status === 'MISSED').length;
+      return {
+        ...prev,
+        today_schedule: updatedSchedule,
+        upcoming_reminder: nextUpcoming,
+        stats: {
+          ...prev.stats,
+          taken_today: takenToday,
+          missed_today: missedToday,
+        },
+      };
+    });
+
     setActionLoading(item.occurrence_key);
     try {
       await api.post('/logs', {
