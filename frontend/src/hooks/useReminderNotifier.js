@@ -4,6 +4,37 @@ import { unlockAudio, startAlarmLoop, stopAlarmLoop } from '../utils/alarmSound'
 
 const GRACE_MS = 60 * 60 * 1000;
 
+export async function showSafeNotification(title, options = {}) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+    return;
+  }
+
+  // Android Chrome requires ServiceWorkerRegistration.showNotification()
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          icon: '/veyra-logo.jpg',
+          badge: '/veyra-logo.jpg',
+          vibrate: [300, 150, 300],
+          requireInteraction: true,
+          ...options,
+        });
+        return;
+      }
+    } catch {
+      // fall through to window.Notification
+    }
+  }
+
+  try {
+    new Notification(title, options);
+  } catch {
+    // Ignore on mobile browsers that disallow window.Notification constructor
+  }
+}
+
 export function useReminderNotifier(enabled) {
   const notifiedRef = useRef(new Set());
   const scheduleRef = useRef([]);
@@ -11,13 +42,19 @@ export function useReminderNotifier(enabled) {
   const [snoozedUntil, setSnoozedUntil] = useState({});
   const [dismissedKeys, setDismissedKeys] = useState({});
 
-  // Unlock browser AudioContext on first user interaction
+  // Unlock mobile & desktop audio on any touch, click, or key press
   useEffect(() => {
     const onInteract = () => unlockAudio();
+    window.addEventListener('touchstart', onInteract, { passive: true });
+    window.addEventListener('touchend', onInteract, { passive: true });
     window.addEventListener('pointerdown', onInteract, { passive: true });
+    window.addEventListener('click', onInteract, { passive: true });
     window.addEventListener('keydown', onInteract, { passive: true });
     return () => {
+      window.removeEventListener('touchstart', onInteract);
+      window.removeEventListener('touchend', onInteract);
       window.removeEventListener('pointerdown', onInteract);
+      window.removeEventListener('click', onInteract);
       window.removeEventListener('keydown', onInteract);
     };
   }, []);
@@ -50,15 +87,11 @@ export function useReminderNotifier(enabled) {
       setDueBanner(dueDose);
       startAlarmLoop();
 
-      if (
-        !notifiedRef.current.has(dueDose.occurrence_key) &&
-        typeof Notification !== 'undefined' &&
-        Notification.permission === 'granted'
-      ) {
+      if (!notifiedRef.current.has(dueDose.occurrence_key)) {
         notifiedRef.current.add(dueDose.occurrence_key);
-        new Notification(`Medicine Reminder: ${dueDose.medicine_name}`, {
+        showSafeNotification(`Medicine Reminder: ${dueDose.medicine_name}`, {
           body: `${dueDose.dosage}${dueDose.instructions ? ` (${dueDose.instructions})` : ''} — Scheduled for ${dueDose.reminder_time}`,
-          requireInteraction: true,
+          tag: dueDose.occurrence_key,
         });
       }
     } else {
@@ -89,12 +122,20 @@ export function useReminderNotifier(enabled) {
     const fetchId = setInterval(fetchSchedule, 20000);
     const tickId = setInterval(evaluateDue, 2000);
     const onRefresh = () => fetchSchedule();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        fetchSchedule();
+      }
+    };
+
     window.addEventListener('meditrack:refresh', onRefresh);
+    document.addEventListener('visibilitychange', onVisible);
 
     return () => {
       clearInterval(fetchId);
       clearInterval(tickId);
       window.removeEventListener('meditrack:refresh', onRefresh);
+      document.removeEventListener('visibilitychange', onVisible);
       stopAlarmLoop();
     };
   }, [enabled, fetchSchedule, evaluateDue]);

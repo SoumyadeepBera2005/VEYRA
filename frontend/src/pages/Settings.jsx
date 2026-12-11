@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { Bell, CheckCircle2, Info, Volume2 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { playAlarmChime } from '../utils/alarmSound';
+import { playAlarmChime, unlockAudio } from '../utils/alarmSound';
+import { showSafeNotification } from '../hooks/useReminderNotifier';
 
 const COMMON_TIMEZONES = [
   'Asia/Kolkata',
@@ -125,12 +126,11 @@ export default function Settings() {
             <button
               type="button"
               onClick={() => {
+                unlockAudio();
                 playAlarmChime();
-                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                  new Notification('MediTrack Test Alarm', {
-                    body: 'Your medicine reminder alarm and notifications are working!',
-                  });
-                }
+                showSafeNotification('VEYRA Test Alarm', {
+                  body: 'Your medicine reminder alarm and notifications are working!',
+                });
               }}
               className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 shrink-0 min-h-[40px] inline-flex items-center gap-1.5"
             >
