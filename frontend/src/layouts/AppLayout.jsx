@@ -23,6 +23,7 @@ import { useReminderNotifier } from '../hooks/useReminderNotifier';
 import api from '../services/api';
 import { formatTimeStr } from '../utils/formatters';
 import { stopAlarmLoop } from '../utils/alarmSound';
+import UpdatePromptModal from '../components/UpdatePromptModal';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -76,6 +77,7 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A] overflow-x-hidden">
+      <UpdatePromptModal />
       {/* Desktop / Tablet Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 lg:translate-x-0 ${

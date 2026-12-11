@@ -16,8 +16,8 @@ export async function showSafeNotification(title, options = {}) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg && typeof reg.showNotification === 'function') {
         await reg.showNotification(title, {
-          icon: '/veyra-logo.jpg',
-          badge: '/veyra-logo.jpg',
+          icon: '/app-icon.jpg',
+          badge: '/app-icon.jpg',
           vibrate: [300, 150, 300],
           requireInteraction: true,
           ...options,
