@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import api from '../services/api';
 import { unlockAudio, startAlarmLoop, stopAlarmLoop } from '../utils/alarmSound';
-import { syncNativeAlarms } from '../utils/nativeAlarmScheduler';
+import { syncNativeAlarms, registerNativeAlarmListeners } from '../utils/nativeAlarmScheduler';
 
 const GRACE_MS = 60 * 60 * 1000;
 
@@ -133,12 +133,18 @@ export function useReminderNotifier(enabled) {
 
     window.addEventListener('meditrack:refresh', onRefresh);
     document.addEventListener('visibilitychange', onVisible);
+    const cleanupNativeListeners = registerNativeAlarmListeners(() => {
+      unlockAudio();
+      startAlarmLoop();
+      fetchSchedule();
+    });
 
     return () => {
       clearInterval(fetchId);
       clearInterval(tickId);
       window.removeEventListener('meditrack:refresh', onRefresh);
       document.removeEventListener('visibilitychange', onVisible);
+      cleanupNativeListeners();
       stopAlarmLoop();
     };
   }, [enabled, fetchSchedule, evaluateDue]);

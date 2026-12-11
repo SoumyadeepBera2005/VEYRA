@@ -1,7 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
-const CHANNEL_ID = 'veyra-medicine-alarms';
+const CHANNEL_ID = 'veyra-medicine-alarms-v2';
+const ALARM_SOUND = 'alarm_ringtone.wav';
 let channelReady = false;
 
 export function isNativeApp() {
@@ -25,11 +26,12 @@ async function ensureChannelAndPermission() {
     try {
       await LocalNotifications.createChannel({
         id: CHANNEL_ID,
-        name: 'Medicine Alarms',
-        description: 'Exact-time medicine reminder alarms even when screen is off',
+        name: 'Medicine Alarm Ringtone',
+        description: 'Loud alarm ringtone for scheduled medicines even when screen is off',
         importance: 5,
         visibility: 1,
         vibration: true,
+        sound: ALARM_SOUND,
       });
       channelReady = true;
     } catch {
@@ -72,16 +74,17 @@ export async function syncNativeAlarms(scheduleItems = []) {
         item,
         atMs: new Date(item.scheduled_at).getTime(),
       }))
-      .filter(({ atMs }) => !Number.isNaN(atMs) && atMs > now + 3000);
+      .filter(({ atMs }) => !Number.isNaN(atMs) && atMs > now + 2000);
 
     if (upcoming.length === 0) return;
 
     await LocalNotifications.schedule({
       notifications: upcoming.map(({ item, atMs }) => ({
         id: hashOccurrenceId(item.occurrence_key),
-        title: `Medicine Reminder: ${item.medicine_name}`,
+        title: `Medicine Alarm: ${item.medicine_name}`,
         body: `${item.dosage}${item.instructions ? ` (${item.instructions})` : ''} — Scheduled for ${item.reminder_time}`,
         channelId: CHANNEL_ID,
+        sound: ALARM_SOUND,
         schedule: {
           at: new Date(atMs),
           allowWhileIdle: true,
@@ -106,8 +109,9 @@ export async function triggerNativeTestNotification() {
       {
         id: 999999,
         title: 'VEYRA Test Alarm',
-        body: 'Background & screen-off medicine alarms are active!',
+        body: 'Your medicine alarm ringtone is working!',
         channelId: CHANNEL_ID,
+        sound: ALARM_SOUND,
         schedule: {
           at: new Date(Date.now() + 1500),
           allowWhileIdle: true,
@@ -116,4 +120,21 @@ export async function triggerNativeTestNotification() {
     ],
   });
   return true;
+}
+
+export function registerNativeAlarmListeners(onAlarmTriggered) {
+  if (!isNativeApp()) return () => {};
+
+  const handles = [];
+  LocalNotifications.addListener('localNotificationReceived', () => {
+    onAlarmTriggered?.();
+  }).then((h) => handles.push(h));
+
+  LocalNotifications.addListener('localNotificationActionPerformed', () => {
+    onAlarmTriggered?.();
+  }).then((h) => handles.push(h));
+
+  return () => {
+    handles.forEach((h) => h.remove().catch(() => {}));
+  };
 }
