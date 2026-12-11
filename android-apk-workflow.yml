@@ -6,9 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: 'Backend API URL (e.g. https://your-backend.onrender.com/api)'
+        description: 'Backend API URL (e.g. https://veyra-backend-97j2.onrender.com/api)'
         required: false
         default: ''
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -21,7 +24,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -47,13 +50,37 @@ jobs:
         working-directory: frontend/android
         run: chmod +x gradlew
 
-      - name: Build Debug APK
+      - name: Generate Release Keystore
+        working-directory: frontend/android/app
+        run: |
+          keytool -genkeypair -v -keystore veyra-release.jks -alias veyra \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass veyra123456 -keypass veyra123456 \
+            -dname "CN=VEYRA, OU=Health, O=VEYRA, L=Kolkata, S=WB, C=IN"
+
+      - name: Build Signed Release APK
         working-directory: frontend/android
-        run: ./gradlew assembleDebug
+        env:
+          KEYSTORE_FILE: veyra-release.jks
+          KEYSTORE_PASSWORD: veyra123456
+          KEY_ALIAS: veyra
+          KEY_PASSWORD: veyra123456
+        run: ./gradlew assembleRelease
+
+      - name: Rename Release APK
+        run: cp frontend/android/app/build/outputs/apk/release/app-release.apk VEYRA-v1.3.0.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.3.0
+          name: VEYRA v1.3.0 (Android APK)
+          body: Signed Release APK for VEYRA — Better Care, Every Day.
+          files: VEYRA-v1.3.0.apk
 
       - name: Upload VEYRA APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VEYRA-Android-APK
-          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          path: VEYRA-v1.3.0.apk
           retention-days: 30
